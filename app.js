@@ -216,14 +216,14 @@ function filterLessons(){let q=(document.getElementById('lsearch')?.value||'').t
  let byCat={};list.forEach(l=>{(byCat[l.cat]=byCat[l.cat]||[]).push(l)});
  document.getElementById('llist').innerHTML=Object.entries(byCat).map(([c,ls])=>`<details ${q?'open':''}><summary>${esc(c)} (${ls.length})</summary>${ls.map(l=>`<div class="listitem"><span>${esc(l.title)} ${S.lessonDone[l.id]?'✓':''}</span><button class="chip" onclick="showLesson('${l.id}',false)">Read</button></div>`).join('')}</details>`).join('')||'<p class="muted">No matches.</p>'}
 /* Games carousel */
-function games(){setScreen('games');tabs('games');let order={rhythmic:['memory','ttt','mahjong','solitaire'],visual:['mahjong','memory','solitaire','ttt'],tactile:['memory','mahjong','ttt','solitaire'],words:['solitaire','ttt','memory','mahjong']}[S.soothe]||GAMES.map(g=>g.id);
+function games(){setScreen('games');tabs('games');let order={rhythmic:['simon','bubble','memory','cribbage','ttt','mahjong','g2048','wordsearch','solitaire'],visual:['mahjong','g2048','memory','bubble','wordsearch','solitaire','simon','cribbage','ttt'],tactile:['bubble','memory','mahjong','simon','ttt','g2048','cribbage','wordsearch','solitaire'],words:['wordsearch','cribbage','solitaire','ttt','memory','mahjong','g2048','simon','bubble']}[S.soothe]||GAMES.map(g=>g.id);
  let gs=order.map(id=>GAMES.find(g=>g.id===id));window._carGames=gs;
  el().innerHTML=(flow?backBar('Choose a different ride','rideMenu()'):'')+`<div class="card"><p class="eyebrow">Give your hands a job</p><h2>Spin the carousel</h2>
- <div class="carousel-scene"><div class="carousel" id="carousel">${gs.map((g,i)=>`<div class="car-card" style="background:${g.grad};transform:rotateY(${i*90}deg) translateZ(150px)"><div class="big">${g.icon}</div><b>${g.name}</b><span>${g.desc}</span></div>`).join('')}</div></div>
+ <div class="carousel-scene"><div class="carousel" id="carousel">${gs.map((g,i)=>`<div class="car-card" style="background:${g.grad};transform:rotateY(${i*(360/gs.length)}deg) translateZ(245px)"><div class="big">${g.icon}</div><b>${g.name}</b><span>${g.desc}</span></div>`).join('')}</div></div>
  <div class="row"><button class="btn ghost" onclick="spinCar(-1)">← Spin</button><button class="btn" id="playbtn" onclick="playCar()">Play</button><button class="btn ghost" onclick="spinCar(1)">Spin →</button></div>
  <div class="grid" style="margin-top:12px">${gs.map(g=>`<button class="tile" onclick="startGame('${g.id}')"><b>${g.icon} ${g.name}</b><span>${g.desc}</span></button>`).join('')}</div>
  ${waveTimer()}</div>`;spinCar(0);startWave()}
-function spinCar(d){carIdx=(carIdx+d+4)%4;let c=document.getElementById('carousel');if(c)c.style.transform=`rotateY(${-carIdx*90}deg)`;
+function spinCar(d){let n=(window._carGames||GAMES).length;carIdx=((carIdx+d)%n+n)%n;let c=document.getElementById('carousel');if(c)c.style.transform=`rotateY(${-carIdx*(360/n)}deg)`;
  let b=document.getElementById('playbtn');if(b&&window._carGames)b.textContent='Play '+window._carGames[carIdx].name}
 function playCar(){startGame(window._carGames[carIdx].id)}
 /* Stats */
