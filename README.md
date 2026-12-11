@@ -1,4 +1,4 @@
-# Wowacintanka — iteration 2 (not published)
+# Wowacintanka — iteration 3 (published)
 
 Working title pending Sarah's final approval; rename = title/header/manifest/storage-key strings.
 
@@ -10,3 +10,5 @@ Built: onboarding + prominent disclaimer, pause/check-in/ride/re-check loop with
 Iteration 2 (Sarah's review): high-contrast wave timer (near-black track, saturated fill, thick white foam crest, quarter tick marks, big % label, 250ms updates); real Klondike solitaire (stock→waste draw-1 with redeal cycling, tap card/sequence then tap destination column or foundation, double-tap sends home, hint/undo/auto-finish, win detection); mahjong rebuilt as a big-tile 4×6 board (24 tiles, 12 faces ×2, large bold glyphs, guaranteed-solvable deal, hint + shuffle-when-stuck); snack quick-pick chips in onboarding + Settings plus custom entry, tappable snack suggestions that record the chosen snack (log entry + snackPicks history, most-picked shown in Patterns); six aurora color themes in Settings (CSS variables + data-theme, persisted in localStorage, applied before first paint). Service worker cache bumped to `wowacintanka-v2`.
 
 Known gaps: mahjong is a flat board with edge-free rule (no stacked layout); no cope-ahead planner or pros/cons worksheet persistence yet; icons are generated placeholders; name/branding pending approval; not tested on a real iPhone yet.
+
+Iteration 3 (Sarah's review): proper back navigation throughout — labeled back buttons on check-in (→Home, values preserved on return), ride menu (→check-in), exercise/lesson-in-flow (→choose a different ride), games carousel (→different ride when in an urge flow), each game (→back to games + →different ride, compact wave timer shown), Dime Game (→origin screen + previous-question undo, result →back/play again, eat-anyway →back to result), re-check (→back to ride choices), eat-anyway/smaller (→re-check), body-first, slip, settings, library lesson, onboarding steps. Wave timer is now a persistent end-time: leaving for a game/exercise/lesson/dime and coming back keeps the same countdown and the same exercise/lesson options; check-in answers survive detours. Service worker cache bumped to `wowacintanka-v3`. Published: https://sarahmaeapps.github.io/wowacintanka/
