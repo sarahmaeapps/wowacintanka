@@ -1,7 +1,8 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#123c3a"><title>Wowacintanka — Ride the Wave</title><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><link rel="stylesheet" href="styles.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#123c3a"><title>Wowacintanka — Ride the Wave</title><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><link rel="stylesheet" href="styles.css">
+<script>try{var _s=JSON.parse(localStorage.getItem('wowacintanka-v1')||'{}');if(_s.theme)document.documentElement.dataset.theme=_s.theme}catch(e){}</script></head>
 <body><div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
 <header><button class="brand" onclick="go('home')"><span class="mark">◐</span><span><b>Wowacintanka</b><small>patience · perseverance · self-control</small></span></button><button class="iconbtn" onclick="go('settings')" aria-label="Settings">⚙</button></header>
 <main id="app"></main>
 <nav id="tabs"><button data-t="home" onclick="go('home')">⌂<span>Home</span></button><button data-t="lessons" onclick="go('lessons')">✦<span>Lessons</span></button><button data-t="games" onclick="go('games')">♟<span>Games</span></button><button data-t="stats" onclick="go('stats')">◔<span>Patterns</span></button></nav>
 <script src="lessons.js"></script><script src="content.js"></script><script src="games.js"></script><script src="app.js"></script>
-<script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))</script></body></html>
+<script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{}))</script></body></html>
