@@ -1,11 +1,30 @@
 const KEY='wowacintanka-v1';
 let S=load();let flow=null;let carIdx=0;
-function defaults(){return{v:1,onboarded:false,name:'',triggers:[],soothe:'visual',timerMins:10,snacks:[],log:[],seen:{},bags:{},daily:{date:'',id:''},lessonDone:{}}}
+function defaults(){return{v:1,onboarded:false,name:'',triggers:[],soothe:'visual',timerMins:10,snacks:[],log:[],seen:{},bags:{},daily:{date:'',id:''},lessonDone:{},theme:'aurora',snackPicks:[]}}
 function load(){try{return Object.assign(defaults(),JSON.parse(localStorage.getItem(KEY))||{})}catch(e){return defaults()}}
 function save(){localStorage.setItem(KEY,JSON.stringify(S))}
 function el(){return document.getElementById('app')}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function encName(n){return encodeURIComponent(n).replace(/'/g,'%27')}
 function toast(m){let t=document.createElement('div');t.className='toast';t.textContent=m;document.body.append(t);setTimeout(()=>t.remove(),2600)}
+/* Themes: aurora palettes, persisted in S.theme, applied via data-theme + CSS vars */
+const THEMES=[
+ {id:'aurora',name:'Aurora Teal',meta:'#123c3a',sw:'linear-gradient(135deg,#08272e,#2dd4bf 55%,#f59e0b)'},
+ {id:'violet',name:'Violet Aurora',meta:'#2b1454',sw:'linear-gradient(135deg,#160a2e,#a855f7 55%,#ec4899)'},
+ {id:'sunset',name:'Ember Sunset',meta:'#571c2b',sw:'linear-gradient(135deg,#2a0f14,#f43f5e 55%,#f59e0b)'},
+ {id:'prairie',name:'Prairie Moss',meta:'#1d3312',sw:'linear-gradient(135deg,#101f0a,#84cc16 55%,#facc15)'},
+ {id:'deepsea',name:'Deep Sea',meta:'#0c2a4d',sw:'linear-gradient(135deg,#020617,#0369a1 55%,#2dd4bf)'},
+ {id:'rose',name:'Rose Dawn',meta:'#571c3d',sw:'linear-gradient(135deg,#2b0f1e,#db2777 55%,#fb923c)'}];
+function applyTheme(){let t=THEMES.find(x=>x.id===S.theme)||THEMES[0];
+ document.documentElement.dataset.theme=t.id;
+ let m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',t.meta)}
+function setTheme(id){S.theme=id;save();applyTheme();settings();toast('Theme: '+(THEMES.find(x=>x.id===id)||{}).name)}
+/* Quick-pick snacks: tap to add/remove from the shelf */
+const QUICK_SNACKS=['Greek yogurt','Popcorn','Apple + peanut butter','Cheese stick','Clementine','Handful of nuts','Hard-boiled egg','Pickles','Cucumber spears','Cottage cheese + berries','Banana','String cheese','Carrots + hummus','Sunflower seeds','Sugar-free gum','Strong mint','Hot tea','Sparkling water'];
+function onShelf(name){return S.snacks.some(x=>x.toLowerCase()===name.toLowerCase())}
+function quickSnackChips(rerender){return `<div class="chips">${QUICK_SNACKS.map(n=>`<button class="chip ${onShelf(n)?'on':''}" onclick="toggleQuickSnack(decodeURIComponent('${encName(n)}'),'${rerender}')">${onShelf(n)?'✓ ':''}${esc(n)}</button>`).join('')}</div>`}
+function toggleQuickSnack(name,rerender){if(onShelf(name))S.snacks=S.snacks.filter(x=>x.toLowerCase()!==name.toLowerCase());
+ else S.snacks.push(name);save();(rerender==='settings'?settings:onboarding)()}
 const DISCLAIMER=`<div class="card disclaimer"><h3>⚠ Please read first</h3><p><b>Wowacintanka is a habit-training companion — it is not medical treatment, therapy, or medical advice.</b> It does not diagnose or treat any condition. If you have diabetes or another medical condition, follow your clinician's guidance about eating, medication, and blood sugar; never skip food or medicine your body needs because an app suggested a pause. If eating, mood, or urges feel out of control, please talk with a qualified professional. You deserve real support.</p></div>`;
 function tabs(t){document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t))}
 function go(t){tabs(t);window.scrollTo(0,0);({home:home,lessons:lessons,games:games,stats:stats,settings:settings}[t]||home)()}
@@ -56,11 +75,17 @@ function onboarding(){tabs('home');
  <button class="btn" onclick="S.timerMins=+document.getElementById('obtimer').value;save();OB.step=3;onboarding()">Continue</button></div>`;
  else el().innerHTML=`<div class="card"><p class="eyebrow">Step 3 of 3 · optional</p><h2>Your better-snack shelf</h2>
  <p class="muted">Add snacks you actually keep around. If you decide to eat anyway, the app suggests from your shelf first. Skip this and generic ideas step in — you can add snacks anytime in Settings.</p>
- <div id="obsnacks">${S.snacks.map((s,i)=>`<div class="listitem"><span>${esc(s)}</span><button class="chip" onclick="S.snacks.splice(${i},1);save();onboarding()">Remove</button></div>`).join('')}</div>
- <div class="searchrow"><input type="text" id="newsnack" placeholder="e.g. Greek yogurt, popcorn…"><button class="chip" onclick="addSnack('newsnack',onboarding)">Add</button></div>
+ <p class="muted small"><b>Tap to add</b> anything you keep around — tap again to remove:</p>
+ ${quickSnackChips('onboarding')}
+ <div id="obsnacks">${S.snacks.filter(s=>!QUICK_SNACKS.some(q=>q.toLowerCase()===s.toLowerCase())).map(s=>`<div class="listitem"><span>${esc(s)}</span><button class="chip" onclick="removeSnack(decodeURIComponent('${encName(s)}'));onboarding()">Remove</button></div>`).join('')}</div>
+ <label>Something else?</label>
+ <div class="searchrow"><input type="text" id="newsnack" placeholder="Type your own snack…" onkeydown="if(event.key==='Enter')addSnack('newsnack',onboarding)"><button class="chip" onclick="addSnack('newsnack',onboarding)">Add</button></div>
  <button class="btn" onclick="finishOB()">Start riding waves</button><button class="btn ghost" onclick="finishOB()">Skip for now</button></div>`}
 function obTrig(v){OB.triggers=OB.triggers.includes(v)?OB.triggers.filter(x=>x!==v):[...OB.triggers,v];onboarding()}
-function addSnack(id,rerender){let v=document.getElementById(id).value.trim();if(v){S.snacks.push(v);save()}rerender()}
+function addSnack(id,rerender){let v=document.getElementById(id).value.trim();
+ if(v&&!onShelf(v)){S.snacks.push(v);save();toast('Added to your shelf: '+v)}
+ else if(v)toast('Already on your shelf: '+v);rerender()}
+function removeSnack(name){S.snacks=S.snacks.filter(x=>x!==name);save()}
 function finishOB(){S.triggers=OB.triggers;S.soothe=OB.soothe;S.onboarded=true;save();go('home');toast('Welcome. One pause at a time.')}
 /* Urge flow */
 function checkin(){flow={t:Date.now(),feeling:'craving',hunger:5,distress:5,lastAte:'1-3h'};
@@ -83,12 +108,15 @@ function rideMenu(){let ex=drawFrom(EXERCISES.filter(e=>flow&&flow.distress>=8?[
  <button class="btn ghost" onclick="dimeGame()">🪙 Dime Game: Do I eat or not?</button>
  ${waveTimer()}</div>`;startWave()}
 let waveInt=null;
-function waveTimer(){return `<div class="wavewrap"><div class="wave"><div class="wavefill" id="wavefill" style="height:100%"></div></div><div class="timer" id="timertext">${S.timerMins}:00</div><p class="muted small">The wave fills, crests, and drains. So does an urge.</p><button class="btn smallbtn ghost" onclick="afterRide()">Urge passed — check in</button></div>`}
-function startWave(){clearInterval(waveInt);let total=S.timerMins*60,left=total;
- waveInt=setInterval(()=>{left--;let tt=document.getElementById('timertext'),wf=document.getElementById('wavefill');
-  if(!tt){clearInterval(waveInt);return}
-  tt.textContent=Math.floor(left/60)+':'+String(left%60).padStart(2,'0');wf.style.height=(left/total*100)+'%';
-  if(left<=0){clearInterval(waveInt);afterRide()}},1000)}
+function waveTimer(){return `<div class="wavewrap"><div class="wave"><div class="wavefill" id="wavefill" style="height:100%"></div><div class="wavepct"><div><span id="wavepct">100%</span><small>of the wave left</small></div></div></div><div class="timer" id="timertext">${S.timerMins}:00</div><p class="muted small">Watch the white foam line sink. The wave crests and drains — so does an urge.</p><button class="btn smallbtn ghost" onclick="afterRide()">Urge passed — check in</button></div>`}
+function startWave(){clearInterval(waveInt);let total=S.timerMins*60,end=Date.now()+total*1000;
+ let tick=()=>{let tt=document.getElementById('timertext'),wf=document.getElementById('wavefill'),pct=document.getElementById('wavepct');
+  if(!tt||!wf){clearInterval(waveInt);return}
+  let left=Math.max(0,(end-Date.now())/1000),frac=left/total;
+  tt.textContent=Math.floor(left/60)+':'+String(Math.floor(left%60)).padStart(2,'0');
+  wf.style.height=(frac*100)+'%';if(pct)pct.textContent=Math.ceil(frac*100)+'%';
+  if(left<=0){clearInterval(waveInt);afterRide()}};
+ tick();waveInt=setInterval(tick,250)}
 function showExercise(id){let e=EXERCISES.find(x=>x.id===id);S.seen[id]=Date.now();save();
  el().innerHTML=`<div class="card"><p class="lessoncat">Exercise · about ${e.mins} min</p><h2>${esc(e.title)}</h2>${e.steps.map((s,i)=>`<p><b>${i+1}.</b> ${esc(s)}</p>`).join('')}
  ${waveTimer()}<button class="btn ghost" onclick="rideMenu()">Different ride</button></div>`;startWave()}
@@ -100,17 +128,35 @@ function afterRide(){clearInterval(waveInt);if(!flow)flow={t:Date.now(),feeling:
  <label>Hunger now <span class="val" id="hv2">${flow.hunger}</span>/10</label><input type="range" min="1" max="10" value="${flow.hunger}" oninput="flow.hungerAfter=+this.value;document.getElementById('hv2').textContent=this.value">
  <p class="muted">All three are wins. You paused — that is the rep.</p>
  <button class="btn" onclick="outcome('skip')">🌊 Skip it — I'm good</button>
- <button class="btn alt" onclick="outcome('smaller')">🍎 Eat something smaller</button>
+ <button class="btn alt" onclick="smallerChoice()">🍎 Eat something smaller</button>
  <button class="btn ghost" onclick="eatAnyway()">🍽 Eat mindfully / anyway</button></div>`}
-function snackSuggestions(){let mine=S.snacks.length?`<h3>From your shelf</h3>${shuffle(S.snacks).slice(0,3).map(s=>`<div class="snack"><b>${esc(s)}</b></div>`).join('')}`:'';
+function snackButton(name,note){let chosen=flow&&flow.chosenSnack===name;
+ return `<button class="snack ${chosen?'chosen':''}" data-snack="${esc(name)}" onclick="chooseSnack(decodeURIComponent('${encName(name)}'),this)"><b>${chosen?'✓ ':''}${esc(name)}</b>${note?`<br><span class="muted">${esc(note)}</span>`:''}<span class="pick">${chosen?'Chosen — recorded in your patterns':'Tap to choose this one'}</span></button>`}
+function snackSuggestions(){let mine=S.snacks.length?`<h3>From your shelf</h3>${shuffle(S.snacks).slice(0,3).map(s=>snackButton(s,'')).join('')}`:'';
  let gen=shuffle(GENERIC_SNACKS).slice(0,3),ff=shuffle(FASTFOOD_SNACKS).slice(0,2);
- return `${mine}<h3>Better-choice ideas</h3>${gen.map(s=>`<div class="snack"><b>${esc(s.name)}</b><br><span class="muted">${esc(s.note)}</span></div>`).join('')}
- <h3>Out and about?</h3>${ff.map(s=>`<div class="snack"><b>${esc(s.name)}</b><br><span class="muted">${esc(s.note)}</span></div>`).join('')}`}
-function eatAnyway(){el().innerHTML=`<div class="card"><p class="eyebrow">No shame. Better choices.</p><h2>Eat — and make it count</h2>
- <p>Anchor bite first, fork down between bites, taste the first three bites fully. If a smaller or kinder option satisfies, here are ideas:</p>${snackSuggestions()}
+ return `<p class="muted small">Tap the snack you choose — it is recorded so your patterns can show what actually helps.</p>${mine}<h3>Better-choice ideas</h3>${gen.map(s=>snackButton(s.name,s.note)).join('')}
+ <h3>Out and about?</h3>${ff.map(s=>snackButton(s.name,s.note)).join('')}`}
+function chooseSnack(name,btn){if(!flow)flow={t:Date.now(),feeling:'craving',hunger:5,distress:5};
+ flow.chosenSnack=name;
+ if(!Array.isArray(S.snackPicks))S.snackPicks=[];
+ if(flow.pickIdx!==undefined&&S.snackPicks[flow.pickIdx])S.snackPicks[flow.pickIdx]={t:Date.now(),name};
+ else{flow.pickIdx=S.snackPicks.length;S.snackPicks.push({t:Date.now(),name})}
+ save();
+ document.querySelectorAll('.snack').forEach(b=>{let on=b.dataset.snack===name;b.classList.toggle('chosen',on);
+  let pick=b.querySelector('.pick');if(pick)pick.textContent=on?'Chosen — recorded in your patterns':'Tap to choose this one';
+  let bold=b.querySelector('b');if(bold)bold.textContent=(on?'✓ ':'')+b.dataset.snack});
+ toast('Chosen: '+name)}
+function eatAnyway(){if(!flow)flow={t:Date.now(),feeling:'craving',hunger:5,distress:5};
+ el().innerHTML=`<div class="card"><p class="eyebrow">No shame. Better choices.</p><h2>Eat — and make it count</h2>
+ <p>Anchor bite first, fork down between bites, taste the first three bites fully. If a smaller or kinder option satisfies, tap your choice:</p>${snackSuggestions()}
  <button class="btn" onclick="outcome('mindful')">Log it kindly</button></div>`}
+function smallerChoice(){if(!flow)flow={t:Date.now(),feeling:'craving',hunger:5,distress:5};
+ el().innerHTML=`<div class="card"><p class="eyebrow">Smaller, on purpose</p><h2>Pick the smaller thing</h2>
+ <p>Deliberate and smaller is a real win. Tap what you are choosing:</p>${snackSuggestions()}
+ <button class="btn" onclick="outcome('smaller')">🍎 Log my smaller choice</button>
+ <button class="btn ghost" onclick="afterRide()">Back</button></div>`}
 function outcome(kind){clearInterval(waveInt);let f=flow||{t:Date.now(),feeling:'craving',hunger:5,distress:5};
- S.log.push({t:Date.now(),feeling:f.feeling,hunger:f.hunger,hungerAfter:f.hungerAfter??f.hunger,distress:f.distress,outcome:kind,exercise:f.exercise||null,lesson:f.lesson||null});save();flow=null;
+ S.log.push({t:Date.now(),feeling:f.feeling,hunger:f.hunger,hungerAfter:f.hungerAfter??f.hunger,distress:f.distress,outcome:kind,exercise:f.exercise||null,lesson:f.lesson||null,snack:f.chosenSnack||null});save();flow=null;
  let msg={skip:'Wave ridden. That is brain training in action.',smaller:'Smaller and deliberate — a real win.',mindful:'Paused, chose, logged. No shame, only data.'}[kind];
  el().innerHTML=`<div class="card hero"><div style="font-size:54px">🌊</div><h2>${msg}</h2><p class="muted">Pause days streak: ${streak()} · Total pauses: ${S.log.length}</p>
  <button class="btn" onclick="go('home')">Home</button><button class="btn ghost" onclick="go('stats')">See my patterns</button></div>`}
@@ -177,6 +223,13 @@ function stats(){tabs('stats');let log=S.log;let ridden=log.filter(x=>x.outcome=
   return `<rect x="${x}" y="${145-h1}" width="24" height="${h1}" rx="5" fill="#2dd4bf"/><rect x="${x}" y="${145-h1-h2}" width="24" height="${h2}" rx="5" fill="#f59e0b"/><text x="${x+12}" y="165" fill="#fff8ec" font-size="11" text-anchor="middle">${d.label}</text>`}).join('')}</svg>
  <p class="small muted">Teal = ridden/smaller · Gold = ate mindfully. Both mean you paused.</p>
  <h3>What visits most</h3>${Object.entries(feelings).sort((a,b)=>b[1]-a[1]).map(([f,v])=>`<div class="bar-row"><span>${esc(f)}</span><div class="track"><div class="fill" style="width:${v/Math.max(1,log.length)*100}%"></div></div><b>${v}</b></div>`).join('')||'<p class="muted">Log your first pause and patterns will grow here.</p>'}
+ <h3 style="margin-top:22px">🍎 Snacks you actually choose</h3>${(()=>{let picks={};
+   (Array.isArray(S.snackPicks)?S.snackPicks:[]).forEach(x=>{if(x&&x.name)picks[x.name]=(picks[x.name]||0)+1});
+   let top=Object.entries(picks).sort((a,b)=>b[1]-a[1]).slice(0,6);
+   if(!top.length)return '<p class="muted">When snack ideas appear, tap the one you choose — your most-picked snacks will show up here.</p>';
+   let maxPick=top[0][1];
+   return top.map(([n,v])=>`<div class="bar-row"><span>${esc(n)}</span><div class="track"><div class="fill" style="width:${v/maxPick*100}%"></div></div><b>${v}</b></div>`).join('')
+    +'<p class="small muted">Your go-to shelf, learned from real choices. Keep the top ones stocked.</p>'})()}
  </div>`}
 /* Settings + backup */
 function settings(){tabs('home');
@@ -184,15 +237,23 @@ function settings(){tabs('home');
  <label>Name</label><input type="text" id="setname" value="${esc(S.name)}">
  <label>Wave timer</label><select id="settimer">${[5,10,15,20].map(m=>`<option ${S.timerMins===m?'selected':''} value="${m}">${m} minutes</option>`).join('')}</select>
  <button class="btn alt" onclick="S.name=document.getElementById('setname').value.trim();S.timerMins=+document.getElementById('settimer').value;save();toast('Saved')">Save settings</button></div>
- <div class="card"><h3>🍎 My better-snack shelf</h3>${S.snacks.map((s,i)=>`<div class="listitem"><span>${esc(s)}</span><button class="chip" onclick="S.snacks.splice(${i},1);save();settings()">Remove</button></div>`).join('')||'<p class="muted">Empty — generic suggestions will step in.</p>'}
- <div class="searchrow"><input type="text" id="setnew" placeholder="Add a snack you keep around"><button class="chip" onclick="addSnack('setnew',settings)">Add</button></div></div>
+ <div class="card"><h3>🎨 Color theme</h3><p class="muted">Pick an aurora palette — it applies right away and is remembered on this device.</p>
+ <div class="themegrid">${THEMES.map(t=>`<button class="themebtn ${S.theme===t.id?'on':''}" onclick="setTheme('${t.id}')"><span class="swatch" style="background:${t.sw}"></span><span class="tname">${S.theme===t.id?'✓ ':''}${t.name}</span></button>`).join('')}</div></div>
+ <div class="card"><h3>🍎 My better-snack shelf</h3>
+ <p class="muted small"><b>Tap to add</b> — tap again to remove. Checked snacks are on your shelf:</p>
+ ${quickSnackChips('settings')}
+ ${S.snacks.filter(s=>!QUICK_SNACKS.some(q=>q.toLowerCase()===s.toLowerCase())).map(s=>`<div class="listitem"><span>${esc(s)}</span><button class="chip" onclick="removeSnack(decodeURIComponent('${encName(s)}'));settings()">Remove</button></div>`).join('')}
+ ${S.snacks.length?'':'<p class="muted">Shelf is empty — generic suggestions will step in.</p>'}
+ <label>Something else?</label>
+ <div class="searchrow"><input type="text" id="setnew" placeholder="Type your own snack…" onkeydown="if(event.key==='Enter')addSnack('setnew',settings)"><button class="chip" onclick="addSnack('setnew',settings)">Add</button></div></div>
  <div class="card"><h3>💾 Backup</h3><p class="muted">Your data lives only on this device. Save a backup file to iCloud Drive, Google Drive, or Files — wherever you keep things — and restore it on any phone.</p>
  <button class="btn" onclick="exportBackup()">Save backup file</button>
  <label>Restore from backup</label><input type="file" accept="application/json,.json" onchange="importBackup(this)"></div>
  ${DISCLAIMER}
- <div class="card"><button class="btn ghost" onclick="if(confirm('Erase all Wowacintanka data on this device?')){localStorage.removeItem(KEY);S=defaults();OB={step:0,triggers:[],soothe:'visual'};go('home')}">Erase my data</button></div>`}
+ <div class="card"><button class="btn ghost" onclick="if(confirm('Erase all Wowacintanka data on this device?')){localStorage.removeItem(KEY);S=defaults();applyTheme();OB={step:0,triggers:[],soothe:'visual'};go('home')}">Erase my data</button></div>`}
 function exportBackup(){let blob=new Blob([JSON.stringify(S,null,2)],{type:'application/json'});let a=document.createElement('a');
  a.href=URL.createObjectURL(blob);a.download='wowacintanka-backup-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);toast('Backup ready — save it where you like')}
 function importBackup(input){let f=input.files[0];if(!f)return;f.text().then(t=>{try{let d=JSON.parse(t);
- if(!d||!Array.isArray(d.log))throw 0;S=Object.assign(defaults(),d);save();go('home');toast('Backup restored. Welcome back.')}catch(e){toast('That file did not look like a backup')}})}
+ if(!d||!Array.isArray(d.log))throw 0;S=Object.assign(defaults(),d);save();applyTheme();go('home');toast('Backup restored. Welcome back.')}catch(e){toast('That file did not look like a backup')}})}
+applyTheme();
 go('home');
