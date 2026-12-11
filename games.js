@@ -2,7 +2,12 @@ window.GAMES=[
 {id:'ttt',name:'Tic-Tac-Toe',icon:'✕○',desc:'Quick rounds against the computer',grad:'linear-gradient(145deg,#0f766e,#164e63)'},
 {id:'memory',name:'Memory Match',icon:'🂠',desc:'Find the pairs, feed your focus',grad:'linear-gradient(145deg,#7c3aed,#be185d)'},
 {id:'solitaire',name:'Solitaire',icon:'♠',desc:'Klondike, tap to move',grad:'linear-gradient(145deg,#166534,#713f12)'},
-{id:'mahjong',name:'Mahjong Tiles',icon:'🀄',desc:'Match free pairs, clear the board',grad:'linear-gradient(145deg,#b45309,#7f1d1d)'}];
+{id:'mahjong',name:'Mahjong Tiles',icon:'🀄',desc:'Match free pairs, clear the board',grad:'linear-gradient(145deg,#b45309,#7f1d1d)'},
+{id:'cribbage',name:'Cribbage',icon:'🃏',desc:'Pegging & counting vs computer · 61 or 121',grad:'linear-gradient(145deg,#9a3412,#713f12)'},
+{id:'g2048',name:'2048',icon:'🔢',desc:'Slide, merge, chase the big tile',grad:'linear-gradient(145deg,#b45309,#a16207)'},
+{id:'simon',name:'Simon Says',icon:'🎵',desc:'Watch, listen, repeat the pattern',grad:'linear-gradient(145deg,#1d4ed8,#6d28d9)'},
+{id:'bubble',name:'Bubble Pop',icon:'🫧',desc:'Soothing popping, no way to lose',grad:'linear-gradient(145deg,#0284c7,#0d9488)'},
+{id:'wordsearch',name:'Word Search',icon:'🔤',desc:'Find the calm words hidden in the grid',grad:'linear-gradient(145deg,#15803d,#0f766e)'}];
 function shuffle(a){a=[...a];for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 function gameBackBars(){return backBar('Back to games','games()')+(flow?backBar('Choose a different ride','rideMenu()'):'')}
 function gameWave(){return waveActive()?waveTimer(true):''}
@@ -220,4 +225,330 @@ function mahShuffle(){let remaining=MAH.tiles.map((t,i)=>t.gone?null:i).filter(i
    let donor=remaining.find(i=>i!==a&&i!==b&&MAH.tiles[i].f===face);
    if(donor!==undefined){MAH.tiles[donor].f=MAH.tiles[b].f;MAH.tiles[b].f=face}}}
  MAH.sel=null;MAH.hint=null;MAH.msg='Shuffled. A fresh pair is waiting at the edges.';drawMah()}
-function startGame(id){({ttt:startTTT,memory:startMemory,solitaire:startSol,mahjong:startMah}[id]||startTTT)();window.scrollTo(0,0)}
+function startGame(id){({ttt:startTTT,memory:startMemory,solitaire:startSol,mahjong:startMah,cribbage:startCrib,g2048:start2048,simon:startSimon,bubble:startBubble,wordsearch:startWord}[id]||startTTT)();window.scrollTo(0,0)}
+
+/* ===== Cribbage vs computer: discard to crib, pegging, counting ===== */
+let CRI;
+function cribVal(c){return Math.min(c.r,10)}
+function cribScore(hand,starter,isCrib){
+ let cards=[...hand,starter],parts=[],total=0;
+ for(let mask=1;mask<32;mask++){let sub=cards.filter((_,i)=>mask>>i&1);
+  if(sub.length>=2&&sub.reduce((a,c)=>a+cribVal(c),0)===15){total+=2;parts.push('Fifteen '+sub.map(cardName).join('+')+' = 2')}}
+ for(let i=0;i<5;i++)for(let j=i+1;j<5;j++)if(cards[i].r===cards[j].r){total+=2;parts.push('Pair '+cardName(cards[i])+' '+cardName(cards[j])+' = 2')}
+ let bestRun=0,runCount=0;
+ for(let mask=1;mask<32;mask++){let sub=cards.filter((_,i)=>mask>>i&1);if(sub.length<3)continue;
+  let rs=sub.map(c=>c.r).sort((a,b)=>a-b);
+  if(new Set(rs).size===rs.length&&rs[rs.length-1]-rs[0]===rs.length-1){
+   if(rs.length>bestRun){bestRun=rs.length;runCount=1}else if(rs.length===bestRun)runCount++}}
+ if(bestRun>=3){total+=bestRun*runCount;parts.push('Run of '+bestRun+(runCount>1?' × '+runCount:'')+' = '+(bestRun*runCount))}
+ let flushSuit=hand[0].s;
+ if(hand.every(c=>c.s===flushSuit)){
+  if(starter.s===flushSuit){total+=5;parts.push('Flush of five = 5')}
+  else if(!isCrib){total+=4;parts.push('Flush of four = 4')}}
+ if(hand.some(c=>c.r===11&&c.s===starter.s)){total+=1;parts.push('His nobs (Jack of starter suit) = 1')}
+ if(total===0)parts.push('Nothing — a nineteen hand, sadly famous');
+ return{total,parts}}
+function pegPoints(seq,count){
+ let pts=0,why=[];
+ if(count===15){pts+=2;why.push('fifteen for 2')}
+ if(count===31){pts+=2;why.push('thirty-one for 2')}
+ let last=seq[seq.length-1].r,pairRun=1;
+ for(let i=seq.length-2;i>=0;i--){if(seq[i].r===last)pairRun++;else break}
+ if(pairRun===2){pts+=2;why.push('pair for 2')}
+ else if(pairRun===3){pts+=6;why.push('pair royal for 6')}
+ else if(pairRun===4){pts+=12;why.push('double pair royal for 12')}
+ for(let len=Math.min(seq.length,7);len>=3;len--){
+  let rs=seq.slice(-len).map(c=>c.r);
+  if(new Set(rs).size===len&&Math.max(...rs)-Math.min(...rs)===len-1){pts+=len;why.push('run of '+len+' for '+len);break}}
+ return{pts,why}}
+function startCrib(){CRI={phase:'choose',target:61,scores:[0,0],dealer:1,log:[],breakdown:[],winner:null};drawCrib()}
+function cribNewGame(target){CRI={phase:'discard',target,scores:[0,0],dealer:Math.random()<.5?0:1,log:[],breakdown:[],winner:null,handNo:0};cribDeal()}
+function cribDeal(){
+ let deck=shuffle(SUITS.flatMap(s=>Array.from({length:13},(_,i)=>({s,r:i+1,red:s==='♥'||s==='♦',up:true}))));
+ CRI.handNo++;CRI.hands=[deck.slice(0,6),deck.slice(6,12)];CRI.rest=deck.slice(12);
+ CRI.crib=[];CRI.starter=null;CRI.sel=[];CRI.phase='discard';CRI.breakdown=[];
+ CRI.msg=(CRI.dealer===0?'Your crib. ':'Computer’s crib. ')+'Pick 2 cards to send to the crib.';
+ drawCrib()}
+function cribToggle(i){if(CRI.phase!=='discard')return;
+ let k=CRI.sel.indexOf(i);if(k>=0)CRI.sel.splice(k,1);else if(CRI.sel.length<2)CRI.sel.push(i);drawCrib()}
+function cribCpuDiscard(hand){
+ let best=null,bestScore=-1e9;
+ for(let i=0;i<6;i++)for(let j=i+1;j<6;j++){
+  let keep=hand.filter((_,k)=>k!==i&&k!==j);
+  let fake={r:5,s:'♠',red:false};
+  let sc=cribScore(keep,fake,false).total+keep.filter(c=>c.r===5).length*2;
+  if(CRI.dealer===1)sc+=(hand[i].r===5)+(hand[j].r===5);
+  if(sc>bestScore){bestScore=sc;best=[i,j]}}
+ return best}
+function cribConfirmDiscard(){
+ if(CRI.sel.length!==2){CRI.msg='Pick exactly 2 cards for the crib first.';drawCrib();return}
+ let cpuSel=cribCpuDiscard(CRI.hands[1]);
+ CRI.crib=[...CRI.sel.map(i=>CRI.hands[0][i]),...cpuSel.map(i=>CRI.hands[1][i])];
+ CRI.hands=[CRI.hands[0].filter((_,i)=>!CRI.sel.includes(i)),CRI.hands[1].filter((_,i)=>!cpuSel.includes(i))];
+ CRI.pegHands=[[...CRI.hands[0]],[...CRI.hands[1]]];
+ CRI.starter=CRI.rest[0];CRI.seq=[];CRI.count=0;CRI.turn=1-CRI.dealer;CRI.passed=[false,false];
+ CRI.phase='peg';CRI.log=[];
+ CRI.msg='Starter cut: '+cardName(CRI.starter)+'. '+(CRI.turn===0?'You lead the pegging.':'Computer leads…');
+ if(CRI.starter.r===11){cribAdd(CRI.dealer,2,'His heels — Jack starter, dealer pegs 2');if(CRI.winner!==null){drawCrib();return}}
+ drawCrib();cribMaybeCpu()}
+function cribAdd(who,pts,label){
+ if(pts<=0)return;CRI.scores[who]+=pts;
+ CRI.log.unshift((who===0?'You':'Computer')+' +'+pts+' — '+label);
+ if(CRI.scores[who]>=CRI.target&&CRI.winner===null){CRI.winner=who;CRI.phase='over'}}
+function cribPlayable(who){return CRI.pegHands[who].filter(c=>CRI.count+cribVal(c)<=31)}
+function cribPlay(who,card){
+ CRI.pegHands[who]=CRI.pegHands[who].filter(c=>c!==card);
+ CRI.seq.push(card);CRI.count+=cribVal(card);CRI.passed=[false,false];
+ let p=pegPoints(CRI.seq,CRI.count);
+ if(p.pts)cribAdd(who,p.pts,p.why.join(', ')+' (count '+CRI.count+')');
+ else CRI.log.unshift((who===0?'You play ':'Computer plays ')+cardName(card)+' — count '+CRI.count);
+ if(CRI.winner!==null){drawCrib();return}
+ let other=1-who;
+ if(CRI.count===31){CRI.seq=[];CRI.count=0;CRI.turn=other;
+  if(!CRI.pegHands[other].length&&CRI.pegHands[who].length)CRI.turn=who}
+ else if(cribPlayable(other).length)CRI.turn=other;
+ else if(cribPlayable(who).length){CRI.turn=who;CRI.log.unshift((other===0?'You say':'Computer says')+' “Go”')}
+ else{
+  cribAdd(who,1,'last card (go)');
+  if(CRI.winner!==null){drawCrib();return}
+  CRI.seq=[];CRI.count=0;CRI.turn=other;
+  if(!CRI.pegHands[other].length)CRI.turn=who}
+ if(!CRI.pegHands[0].length&&!CRI.pegHands[1].length){cribCountHands();return}
+ drawCrib();cribMaybeCpu()}
+function cribTap(i){
+ if(CRI.phase!=='peg'||CRI.turn!==0)return;
+ let card=CRI.pegHands[0][i];
+ if(CRI.count+cribVal(card)>31){CRI.msg='That would pass 31 — pick a smaller card.';drawCrib();return}
+ CRI.msg='';cribPlay(0,card)}
+function cribMaybeCpu(){
+ if(CRI.phase!=='peg'||CRI.turn!==1||CRI.winner!==null)return;
+ setTimeout(()=>{if(!CRI||CRI.phase!=='peg'||CRI.turn!==1||!document.getElementById('cribboard'))return;
+  let opts=cribPlayable(1);
+  if(!opts.length)return;
+  let scored=opts.map(c=>({c,p:pegPoints([...CRI.seq,c],CRI.count+cribVal(c)).pts}));
+  scored.sort((a,b)=>b.p-a.p||cribVal(b.c)-cribVal(a.c));
+  cribPlay(1,scored[0].c)},750)}
+function cribCountHands(){
+ CRI.phase='count';CRI.breakdown=[];
+ let order=[1-CRI.dealer,CRI.dealer];
+ for(let who of order){
+  let s=cribScore(CRI.hands[who],CRI.starter,false);
+  CRI.breakdown.push({title:(who===0?'Your hand':'Computer hand')+' '+CRI.hands[who].map(cardName).join(' ')+' + starter '+cardName(CRI.starter),parts:s.parts,total:s.total});
+  cribAdd(who,s.total,'hand count');
+  if(CRI.winner!==null){drawCrib();return}}
+ let cs=cribScore(CRI.crib,CRI.starter,true);
+ CRI.breakdown.push({title:(CRI.dealer===0?'Your crib':'Computer crib')+' '+CRI.crib.map(cardName).join(' ')+' + starter '+cardName(CRI.starter),parts:cs.parts,total:cs.total});
+ cribAdd(CRI.dealer,cs.total,'crib count');
+ CRI.msg=CRI.winner!==null?'':'Hand counted. '+(CRI.dealer===0?'Computer deals next.':'You deal next.');
+ drawCrib()}
+function cribNextHand(){CRI.dealer=1-CRI.dealer;cribDeal()}
+function cribCardBtn(c,onclick,sel,dim){
+ return `<button class="ccard ${c.red?'red':''} ${sel?'sel':''} ${dim?'dim':''}" ${onclick?`onclick="${onclick}"`:''}>${rank(c.r)}<span>${c.s}</span></button>`}
+function drawCrib(){setScreen('game');
+ let head=gameBackBars();
+ if(CRI.phase==='choose'){
+  el().innerHTML=head+`<div class="card"><p class="eyebrow">Game</p><h2>Cribbage 🃏</h2>
+  <p class="muted">Full game vs the computer: send 2 to the crib, peg to 31, then count hands and crib with every point explained.</p>
+  <button class="btn" onclick="cribNewGame(61)">Short game — first to 61</button>
+  <button class="btn alt" onclick="cribNewGame(121)">Full game — first to 121</button>
+  <button class="btn ghost" onclick="afterRide()">Urge check</button>${gameWave()}</div>`;
+  if(waveActive())startWave();return}
+ let track=(who,label)=>`<div class="crib-track"><span>${label} <b>${CRI.scores[who]}</b>/${CRI.target}</span><div class="track"><div class="fill" style="width:${Math.min(100,CRI.scores[who]/CRI.target*100)}%"></div></div></div>`;
+ let body='';
+ if(CRI.phase==='discard'){
+  body=`<p class="muted">${esc(CRI.msg)}</p><div class="ccards">${CRI.hands[0].map((c,i)=>cribCardBtn(c,`cribToggle(${i})`,CRI.sel.includes(i))).join('')}</div>
+  <button class="btn" onclick="cribConfirmDiscard()">Send ${CRI.sel.length}/2 to the crib</button>`}
+ else if(CRI.phase==='peg'){
+  body=`<p class="muted">Starter <b>${cardName(CRI.starter)}</b> · Count <b>${CRI.count}</b>/31 · ${CRI.turn===0?'Your play':'Computer thinking…'}</p>
+  <div class="ccards small">${CRI.seq.map(c=>cribCardBtn(c,'')).join('')||'<span class="muted">Pegging pile is empty</span>'}</div>
+  <p class="eyebrow">Your cards (${CRI.pegHands[0].length}) · Computer has ${CRI.pegHands[1].length}</p>
+  <div class="ccards">${CRI.pegHands[0].map((c,i)=>cribCardBtn(c,`cribTap(${i})`,false,CRI.count+cribVal(c)>31||CRI.turn!==0)).join('')}</div>
+  ${CRI.msg?`<p class="solmsg">${esc(CRI.msg)}</p>`:''}`}
+ else{
+  body=`<p class="muted">Starter <b>${cardName(CRI.starter)}</b></p>`+
+   CRI.breakdown.map(b=>`<div class="breakdown"><b>${esc(b.title)} — ${b.total} pts</b><ul>${b.parts.map(p=>`<li>${esc(p)}</li>`).join('')}</ul></div>`).join('')+
+   (CRI.phase==='count'?`<button class="btn" onclick="cribNextHand()">Next hand</button>`:'')}
+ let log=CRI.log.length?`<div class="criblog">${CRI.log.slice(0,6).map(l=>`<div>${esc(l)}</div>`).join('')}</div>`:'';
+ el().innerHTML=head+`<div class="card" id="cribboard"><p class="eyebrow">Cribbage · hand ${CRI.handNo} · ${CRI.dealer===0?'your crib':'computer crib'}</p>
+ <h2>You ${CRI.scores[0]} — ${CRI.scores[1]} Computer</h2>
+ ${track(0,'You')}${track(1,'Computer')}${body}${log}
+ <div class="row"><button class="btn ghost" onclick="startCrib()">New game</button><button class="btn alt" onclick="afterRide()">Urge check</button></div>
+ ${gameWave()}</div>`+(CRI.phase==='over'?gameDone(CRI.winner===0?'You win the cribbage game! 🏆':'Computer takes this one — good pegging'):'');
+ if(waveActive())startWave()}
+
+/* ===== 2048 ===== */
+let G48;
+function slideRow(row){
+ let a=row.filter(v=>v),gain=0,out=[];
+ for(let i=0;i<a.length;i++){
+  if(a[i]===a[i+1]){out.push(a[i]*2);gain+=a[i]*2;i++}else out.push(a[i])}
+ while(out.length<4)out.push(0);
+ return{row:out,gain}}
+function g48MoveBoard(b,dir){
+ let nb=b.map(r=>[...r]),gain=0;
+ const get=(r,c)=>dir==='left'?b[r][c]:dir==='right'?b[r][3-c]:dir==='up'?b[c][r]:b[3-c][r];
+ const set=(r,c,v)=>{if(dir==='left')nb[r][c]=v;else if(dir==='right')nb[r][3-c]=v;else if(dir==='up')nb[c][r]=v;else nb[3-c][r]=v};
+ for(let r=0;r<4;r++){let line=[0,1,2,3].map(c=>get(r,c));let s=slideRow(line);gain+=s.gain;
+  s.row.forEach((v,c)=>set(r,c,v))}
+ return{board:nb,gain,changed:JSON.stringify(nb)!==JSON.stringify(b)}}
+function g48Spawn(b){let empty=[];b.forEach((row,r)=>row.forEach((v,c)=>{if(!v)empty.push([r,c])}));
+ if(empty.length){let[r,c]=empty[Math.floor(Math.random()*empty.length)];b[r][c]=Math.random()<.9?2:4}return b}
+function g48Over(b){return['left','right','up','down'].every(d=>!g48MoveBoard(b,d).changed)}
+function start2048(){let b=Array.from({length:4},()=>[0,0,0,0]);g48Spawn(b);g48Spawn(b);
+ G48={b,score:0,best:+(localStorage.getItem('wowacintanka-2048best')||0),won:false,keep:false,msg:'Swipe, tap arrows, or use arrow keys.'};draw2048()}
+function g48Move(dir){if(g48Over(G48.b))return;
+ let m=g48MoveBoard(G48.b,dir);if(!m.changed){G48.msg='No slide that way — try another direction.';draw2048();return}
+ G48.b=g48Spawn(m.board);G48.score+=m.gain;
+ if(G48.score>G48.best){G48.best=G48.score;localStorage.setItem('wowacintanka-2048best',G48.best)}
+ if(!G48.won&&G48.b.flat().includes(2048)){G48.won=true;G48.msg='2048! You built the big tile 🎉'}
+ else G48.msg=g48Over(G48.b)?'No moves left — lovely run.':'';
+ draw2048()}
+function draw2048(){setScreen('game');let over=g48Over(G48.b);
+ el().innerHTML=gameBackBars()+`<div class="card"><p class="eyebrow">Game · Score ${G48.score} · Best ${G48.best}</p><h2>2048</h2>
+ <p class="muted">${esc(G48.msg||'Slide tiles together; matching numbers merge and double.')}</p>
+ <div class="g48" id="g48board">${G48.b.flat().map(v=>`<div class="g48tile v${v}">${v||''}</div>`).join('')}</div>
+ <div class="g48pad">
+  <span></span><button class="btn ghost" onclick="g48Move('up')" aria-label="Slide up">↑</button><span></span>
+  <button class="btn ghost" onclick="g48Move('left')" aria-label="Slide left">←</button>
+  <button class="btn ghost" onclick="g48Move('down')" aria-label="Slide down">↓</button>
+  <button class="btn ghost" onclick="g48Move('right')" aria-label="Slide right">→</button></div>
+ <div class="row"><button class="btn ghost" onclick="start2048()">New game</button><button class="btn alt" onclick="afterRide()">Urge check</button></div>
+ ${gameWave()}</div>`+((over||G48.won&&!G48.keep)?gameDone(G48.won?'2048 reached — wave ridden in style':'Board full — good sliding')+(G48.won&&!over?'<button class="btn" onclick="G48.keep=true;draw2048()">Keep going past 2048</button>':''):'');
+ let bd=document.getElementById('g48board');let sx=0,sy=0;
+ if(bd){bd.addEventListener('touchstart',e=>{sx=e.touches[0].clientX;sy=e.touches[0].clientY},{passive:true});
+  bd.addEventListener('touchend',e=>{let dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;
+   if(Math.max(Math.abs(dx),Math.abs(dy))<24)return;
+   g48Move(Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up'))},{passive:true})}
+ if(waveActive())startWave()}
+document.addEventListener('keydown',e=>{
+ if(screen!=='game'||!document.getElementById('g48board'))return;
+ let d={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down'}[e.key];
+ if(d){e.preventDefault();g48Move(d)}});
+/* ===== Simon Says ===== */
+let SIM;const SIM_PADS=[{c:'#22c55e',f:329.6,n:'green'},{c:'#ef4444',f:261.6,n:'red'},{c:'#eab308',f:392,n:'yellow'},{c:'#3b82f6',f:440,n:'blue'}];
+let simAudio=null;
+function simTone(i){if(SIM.muted)return;
+ try{simAudio=simAudio||new(window.AudioContext||window.webkitAudioContext)();
+  let o=simAudio.createOscillator(),g=simAudio.createGain();
+  o.frequency.value=SIM_PADS[i].f;o.type='sine';g.gain.setValueAtTime(.18,simAudio.currentTime);
+  g.gain.exponentialRampToValueAtTime(.001,simAudio.currentTime+.35);
+  o.connect(g).connect(simAudio.destination);o.start();o.stop(simAudio.currentTime+.36)}catch(e){}}
+function startSimon(){SIM={seq:[],input:0,level:0,playing:false,muted:localStorage.getItem('wowacintanka-simon-muted')==='1',msg:'Watch the pattern, then tap it back.',best:+(localStorage.getItem('wowacintanka-simon-best')||0),flash:-1,over:false};
+ drawSimon()}
+function simNext(){SIM.seq.push(Math.floor(Math.random()*4));SIM.level=SIM.seq.length;SIM.input=0;simPlayback()}
+function simPlayback(){SIM.playing=true;SIM.msg='Watch… level '+SIM.level;drawSimon();
+ let token=SIM;let i=0;
+ let step=()=>{if(SIM!==token||!document.getElementById('simonboard'))return;
+  if(i>=SIM.seq.length){SIM.flash=-1;SIM.playing=false;SIM.msg='Your turn — repeat '+SIM.level+' step'+(SIM.level>1?'s':'');drawSimon();return}
+  SIM.flash=SIM.seq[i];simTone(SIM.flash);drawSimon();
+  setTimeout(()=>{if(SIM!==token)return;SIM.flash=-1;drawSimon();i++;setTimeout(step,180)},420)};
+ setTimeout(step,450)}
+function simTap(i){if(SIM.playing||!SIM.seq.length||SIM.over)return;
+ SIM.flash=i;simTone(i);drawSimon();
+ setTimeout(()=>{if(document.getElementById('simonboard')){SIM.flash=-1;drawSimon()}},220);
+ if(i!==SIM.seq[SIM.input]){
+  SIM.over=true;
+  if(SIM.level-1>SIM.best){SIM.best=SIM.level-1;localStorage.setItem('wowacintanka-simon-best',SIM.best)}
+  SIM.msg='That broke the pattern at level '+SIM.level+'. Best completed: '+SIM.best+'. No shame — patterns are training.';
+  setTimeout(()=>{if(document.getElementById('simonboard'))drawSimon()},260);return}
+ SIM.input++;
+ if(SIM.input===SIM.seq.length){
+  SIM.msg='Perfect — level '+SIM.level+' complete!';
+  if(SIM.level>SIM.best){SIM.best=SIM.level;localStorage.setItem('wowacintanka-simon-best',SIM.best)}
+  SIM.playing=true;setTimeout(()=>{if(document.getElementById('simonboard'))simNext()},800)}}
+function drawSimon(){setScreen('game');
+ el().innerHTML=gameBackBars()+`<div class="card"><p class="eyebrow">Game · Level ${SIM.level} · Best ${SIM.best}</p><h2>Simon Says 🎵</h2>
+ <p class="muted" aria-live="polite">${esc(SIM.msg)}</p>
+ <div class="simon" id="simonboard">${SIM_PADS.map((p,i)=>`<button class="simpad ${SIM.flash===i?'lit':''}" style="background:${p.c}" onclick="simTap(${i})" aria-label="${p.n} pad"></button>`).join('')}</div>
+ <div class="row"><button class="btn" onclick="startSimon();simNext()">${SIM.seq.length?'Restart':'Start pattern'}</button>
+ <button class="btn ghost" onclick="SIM.muted=!SIM.muted;localStorage.setItem('wowacintanka-simon-muted',SIM.muted?'1':'0');drawSimon()">${SIM.muted?'🔇 Sound off':'🔊 Sound on'}</button></div>
+ <button class="btn alt" onclick="afterRide()">Urge check</button>${gameWave()}</div>`+
+ (SIM.over?gameDone('Pattern practice done — level '+Math.max(0,SIM.level-1)+' completed'):'');
+ if(waveActive())startWave()}
+
+/* ===== Bubble Pop ===== */
+let BUB;
+function startBubble(){BUB={popped:0,left:60,running:false,bubbles:[],nextId:1,msg:'Tap Start, then pop bubbles as they float up. There is no way to lose.'};drawBubble()}
+function bubStart(){if(BUB.running)return;BUB.running=true;BUB.left=60;BUB.popped=0;BUB.bubbles=[];BUB.msg='Pop away…';
+ drawBubble();let token=BUB;let tick=0;
+ let iv=setInterval(()=>{
+  if(BUB!==token||!document.getElementById('bubarena')){clearInterval(iv);return}
+  tick++;
+  if(tick%5===0){BUB.left--;if(BUB.left<=0){BUB.left=0;BUB.running=false;clearInterval(iv);
+    BUB.msg='Time! You popped '+BUB.popped+' bubbles.';drawBubble();return}}
+  if(BUB.bubbles.length<14)BUB.bubbles.push({id:BUB.nextId++,x:4+Math.random()*84,size:44+Math.random()*44,
+   hue:[190,160,280,330,45][Math.floor(Math.random()*5)],dur:5+Math.random()*4,born:Date.now()});
+  BUB.bubbles=BUB.bubbles.filter(b=>Date.now()-b.born<b.dur*1000);
+  let arena=document.getElementById('bubarena');
+  if(arena)arena.innerHTML=BUB.bubbles.map(b=>`<button class="bubble" style="left:${b.x}%;width:${b.size}px;height:${b.size}px;background:radial-gradient(circle at 32% 30%,#ffffffdd,hsla(${b.hue},90%,65%,.55) 55%,hsla(${b.hue},90%,50%,.75));animation-duration:${b.dur}s" onclick="bubPop(${b.id})" aria-label="pop bubble"></button>`).join('');
+  let hud=document.getElementById('bubhud');if(hud)hud.textContent='🫧 '+BUB.popped+' popped · '+BUB.left+'s left';
+ },200)}
+function bubPop(id){BUB.bubbles=BUB.bubbles.filter(b=>b.id!==id);BUB.popped++;
+ let arena=document.getElementById('bubarena');
+ if(arena){let btn=arena.querySelector(`[onclick="bubPop(${id})"]`);if(btn)btn.remove()}
+ let hud=document.getElementById('bubhud');if(hud)hud.textContent='🫧 '+BUB.popped+' popped · '+BUB.left+'s left'}
+function drawBubble(){setScreen('game');
+ el().innerHTML=gameBackBars()+`<div class="card"><p class="eyebrow" id="bubhud">🫧 ${BUB.popped} popped · ${BUB.left}s left</p><h2>Bubble Pop</h2>
+ <p class="muted">${esc(BUB.msg)}</p>
+ <div class="bubarena" id="bubarena">${BUB.running?'':'<div class="bubidle">🫧</div>'}</div>
+ <div class="row"><button class="btn" onclick="bubStart()">${BUB.popped&&!BUB.running?'Pop again (60s)':'Start popping (60s)'}</button>
+ <button class="btn alt" onclick="afterRide()">Urge check</button></div>${gameWave()}</div>`+
+ (!BUB.running&&BUB.popped?gameDone(BUB.popped+' bubbles popped — hands busy, wave smaller'):'');
+ if(waveActive())startWave()}
+/* ===== Word Search ===== */
+let WS;
+const WS_SETS=[
+ ['RIVER','MEADOW','BREEZE','STONE','WILLOW','SUNSET'],
+ ['CALM','BREATHE','GENTLE','STEADY','PATIENCE','QUIET'],
+ ['MOUNTAIN','PRAIRIE','THUNDER','HORIZON','FEATHER','CANYON'],
+ ['GARDEN','MORNING','LANTERN','HARBOR','MELODY','WANDER']];
+function wsBuild(words,size){
+ size=size||10;
+ for(let attempt=0;attempt<200;attempt++){
+  let grid=Array.from({length:size},()=>Array(size).fill('')),placed=[];
+  let ok=true;
+  for(let w of [...words].sort((a,b)=>b.length-a.length)){
+   let done=false;
+   for(let t=0;t<200&&!done;t++){
+    let dir=Math.floor(Math.random()*3);
+    let dr=dir===1?1:dir===2?1:0,dc=dir===0?1:dir===2?1:0;
+    let r=Math.floor(Math.random()*(size-dr*(w.length-1)));
+    let c=Math.floor(Math.random()*(size-dc*(w.length-1)));
+    let cells=[...w].map((ch,k)=>[r+dr*k,c+dc*k]);
+    if(cells.every(([rr,cc],k)=>!grid[rr][cc]||grid[rr][cc]===w[k])){
+     cells.forEach(([rr,cc],k)=>grid[rr][cc]=w[k]);placed.push({w,cells});done=true}}
+   if(!done){ok=false;break}}
+  if(ok){const letters='ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+   grid=grid.map(row=>row.map(ch=>ch||letters[Math.floor(Math.random()*26)]));
+   return{grid,placed}}}
+ return null}
+function startWord(){let words=WS_SETS[Math.floor(Math.random()*WS_SETS.length)];
+ let built=wsBuild(words,10);
+ WS={grid:built.grid,placed:built.placed,found:[],sel:null,msg:'Tap the first letter of a word, then its last letter.',hint:null};
+ drawWord()}
+function wsFoundCells(){let s=new Set();
+ WS.placed.filter(p=>WS.found.includes(p.w)).forEach(p=>p.cells.forEach(([r,c])=>s.add(r+','+c)));return s}
+function wsTap(r,c){
+ if(!WS.sel){WS.sel=[r,c];WS.msg='Now tap the last letter of the word.';drawWord();return}
+ let[r1,c1]=WS.sel;WS.sel=null;
+ let dr=Math.sign(r-r1),dc=Math.sign(c-c1),len=Math.max(Math.abs(r-r1),Math.abs(c-c1))+1;
+ if(!(dr===0||dc===0||Math.abs(r-r1)===Math.abs(c-c1))||len<2){WS.msg='Words run straight — across, down, or diagonal.';drawWord();return}
+ let cells=Array.from({length:len},(_,k)=>[r1+dr*k,c1+dc*k]);
+ let str=cells.map(([rr,cc])=>WS.grid[rr][cc]).join('');
+ let hit=WS.placed.find(p=>!WS.found.includes(p.w)&&(p.w===str||p.w===[...str].reverse().join('')));
+ if(hit){WS.found.push(hit.w);WS.hint=null;
+  WS.msg=WS.found.length===WS.placed.length?'Every word found!':'Found '+hit.w+' — '+(WS.placed.length-WS.found.length)+' to go.'}
+ else WS.msg='“'+str+'” is not one of the hidden words. Keep looking.';
+ drawWord()}
+function wsHint(){let left=WS.placed.find(p=>!WS.found.includes(p.w));
+ if(left){WS.hint=left.cells[0];WS.msg='Hint: '+left.w+' starts at the glowing letter.'}drawWord()}
+function drawWord(){setScreen('game');let foundCells=wsFoundCells();
+ el().innerHTML=gameBackBars()+`<div class="card"><p class="eyebrow">Game · ${WS.found.length}/${WS.placed.length} found</p><h2>Word Search 🔤</h2>
+ <p class="muted" aria-live="polite">${esc(WS.msg)}</p>
+ <div class="wsgrid">${WS.grid.map((row,r)=>row.map((ch,c)=>
+  `<button class="wscell ${foundCells.has(r+','+c)?'found':''} ${WS.sel&&WS.sel[0]===r&&WS.sel[1]===c?'sel':''} ${WS.hint&&WS.hint[0]===r&&WS.hint[1]===c?'hint':''}" onclick="wsTap(${r},${c})">${ch}</button>`).join('')).join('')}</div>
+ <div class="chips">${WS.placed.map(p=>`<span class="chip ${WS.found.includes(p.w)?'on':''}" style="${WS.found.includes(p.w)?'text-decoration:line-through':''}">${p.w}</span>`).join('')}</div>
+ <div class="row"><button class="btn ghost" onclick="wsHint()">💡 Hint</button><button class="btn ghost" onclick="startWord()">New puzzle</button></div>
+ <button class="btn alt" onclick="afterRide()">Urge check</button>${gameWave()}</div>`+
+ (WS.found.length===WS.placed.length?gameDone('All words found — sharp, calm focus'):'');
+ if(waveActive())startWave()}
