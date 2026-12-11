@@ -4,27 +4,29 @@ window.GAMES=[
 {id:'solitaire',name:'Solitaire',icon:'♠',desc:'Klondike, tap to move',grad:'linear-gradient(145deg,#166534,#713f12)'},
 {id:'mahjong',name:'Mahjong Tiles',icon:'🀄',desc:'Match free pairs, clear the board',grad:'linear-gradient(145deg,#b45309,#7f1d1d)'}];
 function shuffle(a){a=[...a];for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
-function gameDone(msg){return `<div class="card" style="text-align:center"><div style="font-size:46px">🌊</div><h3>${msg}</h3><p class="muted">You gave your hands and brain a different job. That is the training.</p><button class="btn alt" onclick="afterRide()">Check the urge again</button><button class="btn ghost" onclick="go('games')">Keep playing</button></div>`}
+function gameBackBars(){return backBar('Back to games','games()')+(flow?backBar('Choose a different ride','rideMenu()'):'')}
+function gameWave(){return waveActive()?waveTimer(true):''}
+function gameDone(msg){return `<div class="card" style="text-align:center"><div style="font-size:46px">🌊</div><h3>${msg}</h3><p class="muted">You gave your hands and brain a different job. That is the training.</p><button class="btn alt" onclick="afterRide()">Check the urge again</button><button class="btn ghost" onclick="go('games')">Keep playing</button>${flow?'<button class="btn ghost" onclick="rideMenu()">Choose a different ride</button>':''}</div>`}
 /* Tic-tac-toe */
 let TTT;
 function startTTT(){TTT={b:Array(9).fill(''),over:false};drawTTT()}
-function drawTTT(msg){el().innerHTML=`<div class="card"><p class="eyebrow">Game</p><h2>Tic-Tac-Toe</h2><p class="muted">${msg||'You are ✕. Three in a row wins.'}</p><div class="board">${TTT.b.map((v,i)=>`<button class="cell" onclick="tttMove(${i})">${v}</button>`).join('')}</div><button class="btn ghost" onclick="startTTT()">New round</button><button class="btn alt" onclick="afterRide()">Urge check</button></div>`}
+function drawTTT(msg){setScreen('game');el().innerHTML=gameBackBars()+`<div class="card"><p class="eyebrow">Game</p><h2>Tic-Tac-Toe</h2><p class="muted">${msg||'You are ✕. Three in a row wins.'}</p><div class="board">${TTT.b.map((v,i)=>`<button class="cell" onclick="tttMove(${i})">${v}</button>`).join('')}</div><button class="btn ghost" onclick="startTTT()">New round</button><button class="btn alt" onclick="afterRide()">Urge check</button>${gameWave()}</div>`;if(waveActive())startWave()}
 function tttWin(b){const L=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];for(const l of L)if(b[l[0]]&&b[l[0]]===b[l[1]]&&b[l[1]]===b[l[2]])return b[l[0]];return b.every(x=>x)?'draw':null}
 function tttMove(i){if(TTT.over||TTT.b[i])return;TTT.b[i]='✕';let w=tttWin(TTT.b);if(w)return tttEnd(w);
  let empty=TTT.b.map((v,j)=>v?null:j).filter(x=>x!==null);
  let pick=empty.find(j=>{let b=[...TTT.b];b[j]='○';return tttWin(b)==='○'})??empty.find(j=>{let b=[...TTT.b];b[j]='✕';return tttWin(b)==='✕'})??(TTT.b[4]?'':4);
  if(pick===''||pick===undefined)pick=empty[Math.floor(Math.random()*empty.length)];
  TTT.b[pick]='○';w=tttWin(TTT.b);if(w)return tttEnd(w);drawTTT()}
-function tttEnd(w){TTT.over=true;drawTTT(w==='draw'?'A draw — nicely defended.':w==='✕'?'You win! Sharp mind.':'Computer takes that one. Rematch?');if(w!=='○')setTimeout(()=>{if(TTT.over)el().insertAdjacentHTML('beforeend',gameDone('Round complete'))},900)}
+function tttEnd(w){TTT.over=true;drawTTT(w==='draw'?'A draw — nicely defended.':w==='✕'?'You win! Sharp mind.':'Computer takes that one. Rematch?');if(w!=='○')setTimeout(()=>{if(TTT.over&&screen==='game')el().insertAdjacentHTML('beforeend',gameDone('Round complete'))},900)}
 /* Memory */
 let MEM;
 function startMemory(){const faces=['🌙','⭐','🌿','🦋','🌸','🐚','🍂','🔮'];MEM={cards:shuffle([...faces,...faces]).map(f=>({f,open:false,done:false})),first:null,lock:false,moves:0};drawMem()}
-function drawMem(){el().innerHTML=`<div class="card"><p class="eyebrow">Game · Moves ${MEM.moves}</p><h2>Memory Match</h2><p class="muted">Find all eight pairs.</p><div class="memory">${MEM.cards.map((c,i)=>`<button class="mcard ${c.open||c.done?'open':''} ${c.done?'done':''}" onclick="memFlip(${i})">${c.open||c.done?c.f:'✦'}</button>`).join('')}</div><button class="btn ghost" onclick="startMemory()">Shuffle again</button><button class="btn alt" onclick="afterRide()">Urge check</button></div>`}
+function drawMem(){setScreen('game');el().innerHTML=gameBackBars()+`<div class="card"><p class="eyebrow">Game · Moves ${MEM.moves}</p><h2>Memory Match</h2><p class="muted">Find all eight pairs.</p><div class="memory">${MEM.cards.map((c,i)=>`<button class="mcard ${c.open||c.done?'open':''} ${c.done?'done':''}" onclick="memFlip(${i})">${c.open||c.done?c.f:'✦'}</button>`).join('')}</div><button class="btn ghost" onclick="startMemory()">Shuffle again</button><button class="btn alt" onclick="afterRide()">Urge check</button>${gameWave()}</div>`;if(waveActive())startWave()}
 function memFlip(i){let c=MEM.cards[i];if(MEM.lock||c.open||c.done)return;c.open=true;
  if(MEM.first===null){MEM.first=i;drawMem();return}
  MEM.moves++;let a=MEM.cards[MEM.first];MEM.first=null;
  if(a.f===c.f){a.done=c.done=true;drawMem();if(MEM.cards.every(x=>x.done))el().insertAdjacentHTML('beforeend',gameDone('All pairs found in '+MEM.moves+' moves'))}
- else{MEM.lock=true;drawMem();setTimeout(()=>{a.open=c.open=false;MEM.lock=false;drawMem()},750)}}
+ else{MEM.lock=true;drawMem();setTimeout(()=>{a.open=c.open=false;MEM.lock=false;if(screen==='game')drawMem()},750)}}
 /* ---------- Solitaire: real Klondike, tap-to-move ----------
    Stock -> waste (draw 1), tap empty stock to redeal the waste back.
    Tap a face-up card (or waste top) to select it and any valid sequence
@@ -49,7 +51,7 @@ function solSelectedCards(){if(!SOL.sel)return null;
  return SOL.sel.src==='waste'?SOL.waste.slice(-1):SOL.cols[SOL.sel.c].slice(SOL.sel.r)}
 function solFlipExposed(col){if(col.length&&!col.at(-1).up)col.at(-1).up=true}
 function cardHTML(c,attrs,extra){return `<div class="pcard ${c.up?(c.red?'red':''):'back'} ${extra||''}" ${attrs||''}>${c.up?rank(c.r)+'<span class="suit">'+c.s+'</span>':'✦'}</div>`}
-function drawSol(){let won=solWon();
+function drawSol(){setScreen('game');let won=solWon();
  let stockHTML=SOL.stock.length
   ?`<div class="pcard back" onclick="event.stopPropagation();solDraw()">✦</div>`
   :`<div class="empty-slot" onclick="event.stopPropagation();solDraw()">${SOL.waste.length?'↻':'·'}</div>`;
@@ -61,7 +63,7 @@ function drawSol(){let won=solWon();
   let inner=v?`<div class="pcard ${s==='♥'||s==='♦'?'red':''}">${rank(v)}<span class="suit">${s}</span></div>`
              :`<div class="empty-slot" style="opacity:.55">${s}</div>`;
   return `<div class="pile found" onclick="solFoundationTap('${s}')">${inner}<div class="pilelabel">${s} ${v}/13</div></div>`}).join('');
- el().innerHTML=`<div class="card"><p class="eyebrow">Game · Moves ${SOL.moves}${SOL.redeals?' · Redeals '+SOL.redeals:''}</p><h2>Solitaire</h2>
+ el().innerHTML=gameBackBars()+`<div class="card"><p class="eyebrow">Game · Moves ${SOL.moves}${SOL.redeals?' · Redeals '+SOL.redeals:''}</p><h2>Solitaire</h2>
  <p class="muted">Tap the <b>stock</b> to draw to the waste pile. Tap a card to pick it up, then tap where it goes — a column or a foundation. Tap a picked-up card again to send it home. Kings fill empty columns.</p>
  <div class="sol-top">
   <div class="pile" onclick="solDraw()">${stockHTML}<div class="pilelabel">Stock ${SOL.stock.length}</div></div>
@@ -76,7 +78,7 @@ function drawSol(){let won=solWon();
  <p class="solmsg" aria-live="polite">${esc(SOL.msg||'')}</p>
  <div class="row"><button class="btn smallbtn ghost" onclick="solHint()">💡 Hint</button><button class="btn smallbtn ghost" onclick="solUndo()">↩ Undo</button><button class="btn smallbtn ghost" onclick="startSol()">New deal</button></div>
  ${solCanAuto()?`<button class="btn alt" onclick="solAutoFinish()">✨ Auto-finish — send them all home</button>`:''}
- <button class="btn alt" onclick="afterRide()">Urge check</button></div>${won?gameDone('You cleared the whole deck — every card home!'):''}`}
+ <button class="btn alt" onclick="afterRide()">Urge check</button>${gameWave()}</div>${won?gameDone('You cleared the whole deck — every card home!'):''}`;if(waveActive())startWave()}
 function solDraw(){SOL.hint=null;
  if(SOL.stock.length){solSnapshot();let c=SOL.stock.pop();c.up=true;SOL.waste.push(c);SOL.moves++;SOL.sel=null;SOL.msg='Drew '+cardName(c)+'. Tap it to pick it up.'}
  else if(SOL.waste.length){solSnapshot();SOL.stock=SOL.waste.reverse().map(c=>({...c,up:false}));SOL.waste=[];SOL.redeals++;SOL.moves++;SOL.sel=null;SOL.msg='Redealt the waste back into the stock. Tap to draw again.'}
@@ -187,14 +189,14 @@ function mahMoves(){let moves=[],t=MAH.tiles;
  for(let i=0;i<t.length;i++)if(mahFree(i))
   for(let j=i+1;j<t.length;j++)if(mahFree(j)&&t[i].f===t[j].f)moves.push([i,j]);
  return moves}
-function drawMah(){let left=MAH.tiles.filter(t=>!t.gone).length;let stuck=left>0&&mahMoves().length===0;
- el().innerHTML=`<div class="card"><p class="eyebrow">Game · ${left} tiles left · ${MAH.pairs} pairs matched</p><h2>Mahjong Tiles</h2>
+function drawMah(){setScreen('game');let left=MAH.tiles.filter(t=>!t.gone).length;let stuck=left>0&&mahMoves().length===0;
+ el().innerHTML=gameBackBars()+`<div class="card"><p class="eyebrow">Game · ${left} tiles left · ${MAH.pairs} pairs matched</p><h2>Mahjong Tiles</h2>
  <p class="muted">Match two identical tiles that have a free left or right side. Dimmed tiles are blocked for now — clear the edges and the middle opens up.</p>
  <div class="mahj">${MAH.tiles.map((t,i)=>{let face=MAH_FACES[t.f];
    return `<button class="tile2 ${t.gone?'gone':''} ${MAH.sel===i?'sel':''} ${MAH.hint&&MAH.hint.includes(i)?'hint':''} ${!t.gone&&!mahFree(i)?'blocked':''}" style="color:${face.c}" onclick="mahTap(${i})" aria-label="tile ${face.g}">${face.g}</button>`}).join('')}</div>
  <p class="solmsg" aria-live="polite">${esc(MAH.msg||(stuck?'No free pair right now — shuffle the remaining tiles and keep going.':''))}</p>
  <div class="row"><button class="btn smallbtn ghost" onclick="mahHint()">💡 Hint</button><button class="btn smallbtn ${stuck?'':'ghost'}" onclick="mahShuffle()">🔀 Shuffle tiles</button><button class="btn smallbtn ghost" onclick="startMah()">New board</button></div>
- <button class="btn alt" onclick="afterRide()">Urge check</button></div>${left===0?gameDone('Board cleared — beautiful focus'):''}`}
+ <button class="btn alt" onclick="afterRide()">Urge check</button>${gameWave()}</div>${left===0?gameDone('Board cleared — beautiful focus'):''}`;if(waveActive())startWave()}
 function mahTap(i){MAH.hint=null;
  if(!mahFree(i)){MAH.msg='That tile is blocked on both sides. Free an edge tile first.';drawMah();return}
  if(MAH.sel===null){MAH.sel=i;MAH.msg='Now tap its matching twin.';drawMah();return}
