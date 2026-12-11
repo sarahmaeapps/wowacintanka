@@ -171,39 +171,72 @@ function solAutoFinish(){solSnapshot();let guard=0,progress=true;
    if(top&&top.r===SOL.found[top.s]+1){col.pop();SOL.found[top.s]++;SOL.moves++;progress=true}}}
  SOL.sel=null;SOL.hint=null;SOL.msg=solWon()?'All home. Beautifully ridden.':'Sent what could go home.';
  drawSol()}
-/* ---------- Mahjong tiles: big 4-column board, guaranteed solvable ----------
-   24 tiles (12 faces x2). Outer columns are dealt as pairs among themselves
-   and inner columns as pairs among themselves, so a clearing order always
-   exists: clear the free edges first, then the middle opens up. */
+/* ---------- Mahjong tiles: stacked 3D board, guaranteed solvable ----------
+   72 tiles in 3 layers (40 + 24 + 8). Positions are in half-tile units;
+   a tile covers [x,x+2) x [y,y+2). Free = nothing overlapping above and
+   left or right side open. Faces are dealt by reverse construction:
+   repeatedly pick two currently-free slots, give them a matching pair,
+   and remove them -- that removal order is a guaranteed solution. */
 let MAH;
 const MAH_FACES=[
  {g:'中',c:'#be123c'},{g:'發',c:'#15803d'},{g:'東',c:'#1d4ed8'},{g:'南',c:'#b45309'},
  {g:'西',c:'#7c3aed'},{g:'北',c:'#0f766e'},{g:'春',c:'#db2777'},{g:'夏',c:'#dc2626'},
- {g:'秋',c:'#c2410c'},{g:'冬',c:'#0369a1'},{g:'梅',c:'#be185d'},{g:'蘭',c:'#4d7c0f'}];
-function mahDeal(){let faces=shuffle(MAH_FACES.map((_,i)=>i));
- let outer=shuffle(faces.slice(0,6).flatMap(f=>[f,f]));   /* 12 edge slots */
- let inner=shuffle(faces.slice(6).flatMap(f=>[f,f]));     /* 12 middle slots */
- let tiles=new Array(24);
- for(let row=0;row<6;row++){tiles[row*4]=outer[row*2];tiles[row*4+3]=outer[row*2+1];
-  tiles[row*4+1]=inner[row*2];tiles[row*4+2]=inner[row*2+1]}
- return tiles.map(f=>({f,gone:false}))}
+ {g:'秋',c:'#c2410c'},{g:'冬',c:'#0369a1'},{g:'梅',c:'#be185d'},{g:'蘭',c:'#4d7c0f'},
+ {g:'竹',c:'#166534'},{g:'菊',c:'#a21caf'},{g:'松',c:'#14532d'},{g:'月',c:'#1e40af'},
+ {g:'星',c:'#b45309'},{g:'雲',c:'#0369a1'}];
+function mahLayout(){let pos=[];
+ for(let r=0;r<5;r++)for(let c=0;c<8;c++)pos.push({x:c*2,y:r*2,z:0});
+ for(let r=0;r<4;r++)for(let c=0;c<6;c++)pos.push({x:2+c*2,y:1+r*2,z:1});
+ for(let r=0;r<2;r++)for(let c=0;c<4;c++)pos.push({x:4+c*2,y:3+r*2,z:2});
+ return pos}
+function mahFreeIn(tiles,i){let t=tiles[i];if(!t||t.gone)return false;
+ for(let j=0;j<tiles.length;j++){let o=tiles[j];if(j===i||o.gone)continue;
+  if(o.z>t.z&&Math.abs(o.x-t.x)<2&&Math.abs(o.y-t.y)<2)return false}
+ let leftBlocked=false,rightBlocked=false;
+ for(let j=0;j<tiles.length;j++){let o=tiles[j];if(j===i||o.gone||o.z!==t.z)continue;
+  if(Math.abs(o.y-t.y)<2){if(o.x===t.x-2)leftBlocked=true;if(o.x===t.x+2)rightBlocked=true}}
+ return !leftBlocked||!rightBlocked}
+/* Assign faces (array, even length, pairs) to the given slot indexes so the
+   position is guaranteed clearable. Returns true on success. */
+function mahAssign(tiles,slots,faces){
+ for(let attempt=0;attempt<200;attempt++){
+  let work=tiles.map(t=>({...t}));slots.forEach(i=>work[i].gone=false);
+  let cnt={};faces.forEach(f=>cnt[f]=(cnt[f]||0)+1);let bag=shuffle(Object.keys(cnt).flatMap(f=>Array(cnt[f]/2).fill(+f))),assign={},ok=true;
+  while(bag.length){
+   let free=slots.filter(i=>!work[i].gone&&mahFreeIn(work,i));
+   if(free.length<2){ok=false;break}
+   /* bias toward freeing covered tiles: prefer higher layers */
+   free.sort((a,b)=>work[b].z-work[a].z);
+   let pool=free.slice(0,Math.max(2,Math.ceil(free.length*0.7)));
+   let a=pool[Math.floor(Math.random()*pool.length)];
+   let rest=pool.filter(i=>i!==a);
+   let b=rest[Math.floor(Math.random()*rest.length)];
+   let f=bag.pop();
+   assign[a]=f;assign[b]=f;work[a].gone=work[b].gone=true}
+  if(ok){slots.forEach(i=>tiles[i].f=assign[i]);return true}}
+ return false}
+function mahDeal(){let tiles=mahLayout().map(p=>({...p,f:0,gone:false}));
+ let faces=MAH_FACES.flatMap((_,i)=>[i,i,i,i]);
+ mahAssign(tiles,tiles.map((_,i)=>i),faces);
+ return tiles}
 function startMah(){MAH={tiles:mahDeal(),sel:null,hint:null,msg:'',pairs:0};drawMah()}
-function mahFree(i){let t=MAH.tiles;if(!t[i]||t[i].gone)return false;let col=i%4;
- let left=col===0||t[i-1].gone,right=col===3||t[i+1].gone;return left||right}
+function mahFree(i){return mahFreeIn(MAH.tiles,i)}
 function mahMoves(){let moves=[],t=MAH.tiles;
  for(let i=0;i<t.length;i++)if(mahFree(i))
   for(let j=i+1;j<t.length;j++)if(mahFree(j)&&t[i].f===t[j].f)moves.push([i,j]);
  return moves}
 function drawMah(){setScreen('game');let left=MAH.tiles.filter(t=>!t.gone).length;let stuck=left>0&&mahMoves().length===0;
- el().innerHTML=gameBackBars()+`<div class="card"><p class="eyebrow">Game · ${left} tiles left · ${MAH.pairs} pairs matched</p><h2>Mahjong Tiles</h2>
- <p class="muted">Match two identical tiles that have a free left or right side. Dimmed tiles are blocked for now — clear the edges and the middle opens up.</p>
+ el().innerHTML=gameBackBars()+`<div class="card mahcard"><p class="eyebrow">Game · ${left} tiles left · ${MAH.pairs} pairs matched</p><h2>Mahjong Tiles</h2>
+ <p class="muted mahhelp">Match two identical <b>free</b> tiles — nothing on top, and a free left or right side. Bright tiles are free; dimmed ones are covered or boxed in.</p>
  <div class="mahj">${MAH.tiles.map((t,i)=>{let face=MAH_FACES[t.f];
-   return `<button class="tile2 ${t.gone?'gone':''} ${MAH.sel===i?'sel':''} ${MAH.hint&&MAH.hint.includes(i)?'hint':''} ${!t.gone&&!mahFree(i)?'blocked':''}" style="color:${face.c}" onclick="mahTap(${i})" aria-label="tile ${face.g}">${face.g}</button>`}).join('')}</div>
+   if(t.gone)return '';
+   let leftPct=(t.x/16*100).toFixed(2),topPct=(t.y/2*16.2).toFixed(2);
+   return `<button class="tile2 z${t.z} ${MAH.sel===i?'sel':''} ${MAH.hint&&MAH.hint.includes(i)?'hint':''} ${!mahFree(i)?'blocked':''}" style="color:${face.c};left:${leftPct}%;top:${topPct}%;z-index:${t.z*100+t.y*4+t.x}" onclick="mahTap(${i})" aria-label="tile ${face.g}">${face.g}</button>`}).join('')}</div>
  <p class="solmsg" aria-live="polite">${esc(MAH.msg||(stuck?'No free pair right now — shuffle the remaining tiles and keep going.':''))}</p>
  <div class="row"><button class="btn smallbtn ghost" onclick="mahHint()">💡 Hint</button><button class="btn smallbtn ${stuck?'':'ghost'}" onclick="mahShuffle()">🔀 Shuffle tiles</button><button class="btn smallbtn ghost" onclick="startMah()">New board</button></div>
  <button class="btn alt" onclick="afterRide()">Urge check</button>${gameWave()}</div>${left===0?gameDone('Board cleared — beautiful focus'):''}`;if(waveActive())startWave()}
 function mahTap(i){MAH.hint=null;
- if(!mahFree(i)){MAH.msg='That tile is blocked on both sides. Free an edge tile first.';drawMah();return}
+ if(!mahFree(i)){MAH.msg='That tile is covered or boxed in on both sides. Free a bright tile first.';drawMah();return}
  if(MAH.sel===null){MAH.sel=i;MAH.msg='Now tap its matching twin.';drawMah();return}
  if(MAH.sel===i){MAH.sel=null;MAH.msg='';drawMah();return}
  if(MAH.tiles[MAH.sel].f===MAH.tiles[i].f){MAH.tiles[MAH.sel].gone=MAH.tiles[i].gone=true;MAH.sel=null;MAH.pairs++;
@@ -216,15 +249,9 @@ function mahHint(){let moves=mahMoves();
  drawMah()}
 function mahShuffle(){let remaining=MAH.tiles.map((t,i)=>t.gone?null:i).filter(i=>i!==null);
  if(remaining.length<2)return;
- let faces=shuffle(remaining.map(i=>MAH.tiles[i].f));
- remaining.forEach((slot,k)=>MAH.tiles[slot].f=faces[k]);
- /* Guarantee at least one playable pair: put a matched pair on two free slots. */
- if(mahMoves().length===0){
-  let free=remaining.filter(i=>mahFree(i));
-  if(free.length>=2){let a=free[0],b=free[1],face=MAH.tiles[a].f;
-   let donor=remaining.find(i=>i!==a&&i!==b&&MAH.tiles[i].f===face);
-   if(donor!==undefined){MAH.tiles[donor].f=MAH.tiles[b].f;MAH.tiles[b].f=face}}}
- MAH.sel=null;MAH.hint=null;MAH.msg='Shuffled. A fresh pair is waiting at the edges.';drawMah()}
+ /* Re-deal the remaining faces by reverse construction: guaranteed clearable. */
+ mahAssign(MAH.tiles,remaining,remaining.map(i=>MAH.tiles[i].f));
+ MAH.sel=null;MAH.hint=null;MAH.msg='Shuffled — and this board is guaranteed clearable from here.';drawMah()}
 function startGame(id){({ttt:startTTT,memory:startMemory,solitaire:startSol,mahjong:startMah,cribbage:startCrib,g2048:start2048,simon:startSimon,bubble:startBubble,wordsearch:startWord}[id]||startTTT)();window.scrollTo(0,0)}
 
 /* ===== Cribbage vs computer: discard to crib, pegging, counting ===== */
@@ -466,26 +493,43 @@ function drawSimon(){setScreen('game');
  (SIM.over?gameDone('Pattern practice done — level '+Math.max(0,SIM.level-1)+' completed'):'');
  if(waveActive())startWave()}
 
-/* ===== Bubble Pop ===== */
+/* ===== Bubble Pop =====
+   Bubbles are real DOM nodes created once and moved by JS each tick.
+   (The old version rebuilt arena.innerHTML every 200ms, which restarted
+   every bubble's CSS rise animation at the bottom -- bubbles appeared,
+   vanished, and never floated up.) */
 let BUB;
-function startBubble(){BUB={popped:0,left:60,running:false,bubbles:[],nextId:1,msg:'Tap Start, then pop bubbles as they float up. There is no way to lose.'};drawBubble()}
-function bubStart(){if(BUB.running)return;BUB.running=true;BUB.left=60;BUB.popped=0;BUB.bubbles=[];BUB.msg='Pop away…';
- drawBubble();let token=BUB;let tick=0;
+function startBubble(){BUB={popped:0,left:60,running:false,bubbles:new Map(),nextId:1,msg:'Tap Start, then pop bubbles as they float up. There is no way to lose.'};drawBubble()}
+function bubStart(){if(BUB.running)return;BUB.running=true;BUB.left=60;BUB.popped=0;BUB.bubbles=new Map();BUB.msg='Pop away…';
+ drawBubble();let token=BUB;let last=Date.now(),spawnIn=0,secondIn=1000;
  let iv=setInterval(()=>{
-  if(BUB!==token||!document.getElementById('bubarena')){clearInterval(iv);return}
-  tick++;
-  if(tick%5===0){BUB.left--;if(BUB.left<=0){BUB.left=0;BUB.running=false;clearInterval(iv);
-    BUB.msg='Time! You popped '+BUB.popped+' bubbles.';drawBubble();return}}
-  if(BUB.bubbles.length<14)BUB.bubbles.push({id:BUB.nextId++,x:4+Math.random()*84,size:44+Math.random()*44,
-   hue:[190,160,280,330,45][Math.floor(Math.random()*5)],dur:5+Math.random()*4,born:Date.now()});
-  BUB.bubbles=BUB.bubbles.filter(b=>Date.now()-b.born<b.dur*1000);
   let arena=document.getElementById('bubarena');
-  if(arena)arena.innerHTML=BUB.bubbles.map(b=>`<button class="bubble" style="left:${b.x}%;width:${b.size}px;height:${b.size}px;background:radial-gradient(circle at 32% 30%,#ffffffdd,hsla(${b.hue},90%,65%,.55) 55%,hsla(${b.hue},90%,50%,.75));animation-duration:${b.dur}s" onclick="bubPop(${b.id})" aria-label="pop bubble"></button>`).join('');
+  if(BUB!==token||!arena||!BUB.running){clearInterval(iv);return}
+  let now=Date.now(),dt=Math.min(100,now-last);last=now;
+  secondIn-=dt;
+  if(secondIn<=0){secondIn+=1000;BUB.left--;
+   if(BUB.left<=0){BUB.left=0;BUB.running=false;clearInterval(iv);
+    BUB.msg='Time! You popped '+BUB.popped+' bubbles.';drawBubble();return}}
+  spawnIn-=dt;
+  if(spawnIn<=0&&BUB.bubbles.size<14){spawnIn=350+Math.random()*450;bubSpawn(arena)}
+  let H=arena.clientHeight;
+  for(let b of [...BUB.bubbles.values()]){
+   b.y-=b.speed*dt/1000;
+   if(b.y<-b.size-10){b.el.remove();BUB.bubbles.delete(b.id);continue}
+   let sway=Math.sin((now-b.born)/650+b.phase)*10;
+   b.el.style.transform=`translate(${sway.toFixed(1)}px,${b.y.toFixed(1)}px)`}
   let hud=document.getElementById('bubhud');if(hud)hud.textContent='🫧 '+BUB.popped+' popped · '+BUB.left+'s left';
- },200)}
-function bubPop(id){BUB.bubbles=BUB.bubbles.filter(b=>b.id!==id);BUB.popped++;
- let arena=document.getElementById('bubarena');
- if(arena){let btn=arena.querySelector(`[onclick="bubPop(${id})"]`);if(btn)btn.remove()}
+ },50)}
+function bubSpawn(arena){let size=46+Math.random()*46;
+ let b={id:BUB.nextId++,size:Math.round(size),born:Date.now(),phase:Math.random()*6.28,
+  speed:(arena.clientHeight+size+20)/(5.5+Math.random()*3.5),y:arena.clientHeight+6};
+ let btn=document.createElement('button');btn.className='bubble';btn.setAttribute('aria-label','pop bubble');
+ let hue=[190,160,280,330,45][Math.floor(Math.random()*5)];
+ btn.style.cssText=`left:${(3+Math.random()*82).toFixed(1)}%;width:${b.size}px;height:${b.size}px;background:radial-gradient(circle at 32% 30%,#ffffffdd,hsla(${hue},90%,65%,.55) 55%,hsla(${hue},90%,50%,.75));transform:translate(0,${b.y}px)`;
+ btn.onclick=()=>bubPop(b.id);
+ b.el=btn;BUB.bubbles.set(b.id,b);arena.appendChild(btn)}
+function bubPop(id){let b=BUB.bubbles.get(id);if(!b)return;
+ b.el.remove();BUB.bubbles.delete(id);BUB.popped++;
  let hud=document.getElementById('bubhud');if(hud)hud.textContent='🫧 '+BUB.popped+' popped · '+BUB.left+'s left'}
 function drawBubble(){setScreen('game');
  el().innerHTML=gameBackBars()+`<div class="card"><p class="eyebrow" id="bubhud">🫧 ${BUB.popped} popped · ${BUB.left}s left</p><h2>Bubble Pop</h2>
